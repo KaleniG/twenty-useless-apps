@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Packs this folder into 20 Useless Apps.zip, with the original game, unpacked, in the folder
+# Game, for playing on another computer of yours:
+#   ./make-zip "20 Useless Apps.apk" "20 Useless Apps.ipa" [FOLDER FOR THE ZIP]
+set -euo pipefail
+
+title="20 Useless Apps"
+here="$(cd "$(dirname "$0")" && pwd)"
+to="$here/dist"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/Game" "$work/nix"
+found=""
+
+for file in "$@"; do
+  if [ -d "$file" ]; then to="$(cd "$file" && pwd)"; continue; fi
+  # Only the original game, unchanged; nothing else ends up in there by accident.
+  # The Android app is made new each time, so it has no checksum
+  if [ "$(basename "$file")" = "20 Useless Apps.apk" ]; then cp "$file" "$work/Game/"; found=yes; continue; fi
+  case "$(sha256sum "$file" | cut -d' ' -f1)" in
+    48adb5d5a450b03252b1b61f89b51bfcd147aa94e86282e86f6db76a20607e3c) cp "$file" "$work/Game/""20 Useless Apps.ipa" ;;
+    *) echo "make-zip: $file is not the original game" >&2; exit 1 ;;
+  esac
+  found=yes
+done
+[ -n "$found" ] || { echo 'Usage: ./make-zip "20 Useless Apps.apk" "20 Useless Apps.ipa" [FOLDER]' >&2; exit 2; }
+chmod -R u+rwX,go+rX "$work/Game"
+
+cd "$here"
+cp README.md LICENSE twenty-useless-apps icon.png package.nix flake.nix flake.lock make-zip "$work/"
+cp nix/module.nix "$work/nix/"
+cp -r android "$work/"
+cp ipa2apk.py "$work/"
+mkdir -p "$to"
+rm -f "$to/$title.zip"
+(cd "$work" && zip -qr9 "$to/$title.zip" .)
+echo "$to/$title.zip"
