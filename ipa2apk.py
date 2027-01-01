@@ -247,6 +247,20 @@ def complete(base, others, used):
     return unknown, report
 
 
+def without_store(engine):
+    """Without Google's store, the engine doesn't connect to it, but still disconnects at the end of
+    a page, and Android then ends the game. So this makes it forget the connection it didn't get."""
+    name = "Extensions/InAppControl"
+    if engine.text(name) is None:
+        return
+    start = engine.text(name).index(".method public startSetup(")
+    place = re.compile(r"^    :cond_\w+\n(?:\s*\.line \d+\n)?(?=\s*if-eqz p1, )", re.M).search(engine.text(name), start, engine.text(name).index(".end method", start))
+    if not place:
+        stop("this engine looks different than expected (InAppControl)")
+    engine.texts[name] = (engine.text(name)[:place.end()] + f"    const/4 v1, 0x0\n    iput-object v1, p0, L{name};->serviceConn:Landroid/content/ServiceConnection;\n"
+                          + engine.text(name)[place.end():])
+
+
 # ── the finished app ─────────────────────────────────────────────────────────
 
 def sign(files):
@@ -324,6 +338,7 @@ def main():
             folders.append(folder)
         base, *others = map(Engine, folders)
         unknown, report = complete(base, others, used)
+        without_store(base)
         actions = {code for what, code in unknown if what == "action"}
         if len(actions) != len(unknown):
             print("Note: no engine knows these parts of the game:", *[f"{w} {c}" for w, c in unknown if w != "action"], file=sys.stderr)
